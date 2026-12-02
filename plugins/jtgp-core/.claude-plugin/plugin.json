@@ -1,6 +1,6 @@
 {
   "name": "jtgp-core",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Spec-anchored development pipeline: adversarial planning, executable checks, cost-capped headless stages, a terminal board, evals and a morning digest; runs conducted from the CLI or hands approved cards to harnaissance.",
   "author": {
     "name": "JTGP Solutions",

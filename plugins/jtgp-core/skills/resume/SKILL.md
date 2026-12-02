@@ -9,6 +9,10 @@ description: Resume work on an issue from its living spec and context in a fresh
 
 Read `.jtgp/config.json`. Language for terminal: `lang_terminal`.
 
+## Pipeline mode (ask first)
+
+Unless this runs headless or the person already chose, propose mode 1 (conducted) or mode 2 (harnaissance app) for this card and wait for the answer. The rules for when each mode applies and how to recommend are in `${CLAUDE_PLUGIN_ROOT}/reference/pipeline-modes.md`. Read CONTEXT.md status first: the choice depends on it.
+
 ## Locate the issue context
 
 Search in this order:
