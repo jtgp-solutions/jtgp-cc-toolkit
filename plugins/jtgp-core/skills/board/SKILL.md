@@ -10,6 +10,10 @@ The board lives in `.jtgp/board/` (one JSON per card, never committed). It is th
 - **Mode 1 (conducted):** you or the dev move cards and run each stage (`jtgp worker step N`, or the `/jtgp:*` skills in a session).
 - **Mode 2 (app):** cards whose plan is approved are sent to the harnaissance board by `jtgp harn sync` for execution.
 
+## Pipeline mode (ask first)
+
+Unless this runs headless or the person already chose, propose mode 1 (conducted) or mode 2 (harnaissance app) for this card and wait for the answer. The rules for when each mode applies and how to recommend are in `${CLAUDE_PLUGIN_ROOT}/reference/pipeline-modes.md`. Ask when a card is added or when the person asks to move a card forward.
+
 ## Commands (plugin `bin/`, on the Bash PATH)
 
 ```bash

@@ -13,6 +13,10 @@ Read `{specs_root}/{ISSUE-ID}/SPEC.md`. If missing, redirect to `/jtgp:spec {ISS
 
 Language for plan content: `lang_docs`. Language for terminal messages: `lang_terminal`.
 
+## Pipeline mode (ask first)
+
+Unless this runs headless or the person already chose, propose mode 1 (conducted) or mode 2 (harnaissance app) for this card and wait for the answer. The rules for when each mode applies and how to recommend are in `${CLAUDE_PLUGIN_ROOT}/reference/pipeline-modes.md`. Only mode 1 exists before `plan-approved`.
+
 ## Repository map
 
 Run `jtgp run start --issue {ISSUE-ID} --phase plan` and `jtgp index` (plugin `bin/`, on the Bash PATH), then pass the printed `map` file to the planner. Close with `jtgp run end --issue {ISSUE-ID} --status done` after writing PLAN.md, so planning spend counts against `max_cost_usd`. It lists every file with its symbols, so the planner names files without exploring the repo.

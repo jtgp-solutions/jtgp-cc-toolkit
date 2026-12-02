@@ -23,6 +23,10 @@ Definition of done: `checks` (ordered commands), `fixes` (run before checks, fai
 
 If `checks` is empty, stop and redirect to `/jtgp:setup --update`: execution without an executable definition of done is not allowed.
 
+## Pipeline mode (ask first)
+
+Unless this runs headless or the person already chose, propose mode 1 (conducted) or mode 2 (harnaissance app) for this card and wait for the answer. The rules for when each mode applies and how to recommend are in `${CLAUDE_PLUGIN_ROOT}/reference/pipeline-modes.md`. If the person picks mode 2, do not implement here. Run `jtgp harn sync` and report the harn card instead.
+
 ## Worktree setup
 
 Create a worktree named for the issue under `{worktrees_root}/{ISSUE-ID}/` using the branch pattern from config. Never implement from a branch belonging to another issue.

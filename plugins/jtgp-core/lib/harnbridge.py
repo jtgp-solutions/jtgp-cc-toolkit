@@ -192,6 +192,7 @@ def execution_body(root, config, issue, card):
     return "\n".join([
         f"/jtgp-core:execute {issue}",
         "",
+        "You are running headless inside the jtgp pipeline, mode 2 (harn) already chosen: do not ask about the pipeline mode or anything else.",
         f"Spec, plan and context live in the main checkout: {specs} (SPEC.md, PLAN.md, CONTEXT.md). Read them there.",
         "harn already created this card's worktree and branch: implement here, do not create another worktree or branch.",
         "harn runs the configured checks after you finish and sends failures back; you may run them too, but do not open a PR.",

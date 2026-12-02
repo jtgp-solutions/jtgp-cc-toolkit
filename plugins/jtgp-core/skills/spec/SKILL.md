@@ -11,6 +11,10 @@ Read `.jtgp/config.json`. If missing, stop and run `/jtgp:setup` first.
 Load: issue tracker, KB provider, specs root, language settings.
 Terminal messages: `lang_terminal`. Spec content: `lang_docs`.
 
+## Pipeline mode (ask first)
+
+Unless this runs headless or the person already chose, propose mode 1 (conducted) or mode 2 (harnaissance app) for this card and wait for the answer. The rules for when each mode applies and how to recommend are in `${CLAUDE_PLUGIN_ROOT}/reference/pipeline-modes.md`. At this point only mode 1 exists, because spec comes before plan approval. Still say so, and mention that mode 2 can take execution once the plan is approved.
+
 ## Step 0 — Understand the goal
 
 Before fetching anything, ask the user what they need. Present as selectable options:

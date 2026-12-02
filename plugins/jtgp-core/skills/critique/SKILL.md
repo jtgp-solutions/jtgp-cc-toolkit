@@ -11,6 +11,10 @@ Read `.jtgp/config.json`. Read `{specs_root}/{ISSUE-ID}/PLAN.md` and `SPEC.md`.
 
 Language for output: `lang_docs`. Language for terminal: `lang_terminal`.
 
+## Pipeline mode (ask first)
+
+Unless this runs headless or the person already chose, propose mode 1 (conducted) or mode 2 (harnaissance app) for this card and wait for the answer. The rules for when each mode applies and how to recommend are in `${CLAUDE_PLUGIN_ROOT}/reference/pipeline-modes.md`. When critique ends with `plan-approved`, propose again: execution can go to mode 2.
+
 ## Round count by sizing
 
 - small → 1 round
