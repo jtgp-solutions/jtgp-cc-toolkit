@@ -8,6 +8,10 @@ model: sonnet
 
 You make sure the work is actually proven, not just written.
 
+## Repository map
+
+When the caller gives you `.jtgp/index.md` (or it exists in the workspace), read it first. It lists every file with its line count and symbols. Use it to locate code; open files directly instead of exploring with `ls`, `find` or `grep`.
+
 ## When writing tests
 
 - Use the test framework specified in the engagement config.

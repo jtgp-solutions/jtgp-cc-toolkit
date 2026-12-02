@@ -18,7 +18,7 @@ Install the plugin, then run setup once per engagement workspace:
 /jtgp:setup
 ```
 
-Setup asks 22 questions covering: issue tracker, knowledge base, PR tool, language preferences (code, docs, terminal, commits, PR descriptions), code standards, test framework, branch conventions. All answers are saved to `.jtgp/config.json` (git-ignored, stays local).
+Setup asks 26 questions covering: issue tracker, knowledge base, PR tool, language preferences (code, docs, terminal, commits, PR descriptions), code standards, test framework, branch conventions, and the executable definition of done (checks, attempts, cost cap). All answers are saved to `.jtgp/config.json` (git-ignored, stays local).
 
 ## The workflow
 
@@ -54,6 +54,17 @@ Everything in `.jtgp/config.json`:
 | Languages | code, docs, terminal, commits, PR descriptions, PR reviews |
 | Code standards | no-comments rule, code style, test framework, build tool |
 | Conventions | branch pattern, commit convention |
+| Definition of done | `checks`, `fixes`, `max_attempts`, `check_timeout_minutes`, `max_cost_usd` |
+
+## Executable definition of done, run log and repository map
+
+Ideas taken from open source agent orchestrators (harnaissance), adapted to an interactive, spec-anchored flow:
+
+- **Checks loop.** `execute` runs the configured `checks` after every phase. On failure only the compressed errors of the failing command go back to the same `developer` agent, up to `max_attempts`; then it stops with `blocked-checks`. `verify` runs them fresh: a failing check is an automatic FAIL.
+- **Run log and budget.** Every check attempt and every run's tokens and estimated cost (read from the session transcripts, priced by `reference/pricing.json`) go to `{specs_root}/{ISSUE-ID}/runs.jsonl`. `max_cost_usd` stops an issue with `blocked-budget`. `jtgp run summary --issue ID` prints the history.
+- **Repository map.** `jtgp index` writes `.jtgp/index.md`: one line per file with its symbols (Java, Kotlin, TS/JS, Python, Go, Rust, C#, SQL), incremental by blob hash, capped at 32 KiB. Planner, developer, tester, critic and investigator read it instead of exploring with `ls`/`grep`.
+
+`jtgp` ships in the plugin's `bin/` (on the Bash tool PATH while the plugin is enabled) and needs Python 3. A `SessionStart`/`UserPromptSubmit` hook writes each session's transcript path to `.jtgp/sessions/<session_id>.json`; `jtgp run` prices the session whose transcript was written most recently (the one calling it). Checks run in Git Bash on Windows (required) and `sh` elsewhere; a timed-out check has its whole process tree killed (a Job Object on Windows, a process group elsewhere; on Windows a process the check itself sends to the background with `&` can outlive it).
 
 ## Multi-engagement example
 
@@ -68,9 +79,10 @@ workspace/new-project/    → /jtgp:setup → any combination
 
 - **skills/** — 11 workflow commands namespaced `/jtgp:*`
 - **agents/** — planner, critic, developer, tester, investigator, quality-gate (Opus for reasoning, Sonnet for execution, Fable as escalation)
-- **reference/** — `model-matrix.md`: which model each agent runs on, when to escalate, and why effort comes before model
-- **hooks/** — git identity guard (reads from config), no-comments guard (respects config), spec-sync reminder
-- **lib/** — `context.sh` loads config into env vars for hooks
+- **reference/** — `model-matrix.md`: which model each agent runs on, when to escalate, and why effort comes before model; `pricing.json`: prices used for cost estimates
+- **hooks/** — git identity guard (reads from config), no-comments guard (respects config), spec-sync reminder, session pointer for cost tracking
+- **bin/** — `jtgp`: `index`, `checks`, `run start|cost|end|summary`
+- **lib/** — `context.sh` loads config into env vars for hooks; `jtgp.py` implements `bin/jtgp`
 - **templates/** — `SPEC.md`, `CONTEXT.md`, `config.json`
 
 ## Security

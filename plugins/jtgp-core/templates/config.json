@@ -36,5 +36,11 @@
   "test_framework": "",
   "build_tool": "",
   "branch_pattern": "",
-  "commit_convention": ""
+  "commit_convention": "",
+
+  "checks": [],
+  "fixes": [],
+  "max_attempts": 3,
+  "check_timeout_minutes": 15,
+  "max_cost_usd": 0
 }

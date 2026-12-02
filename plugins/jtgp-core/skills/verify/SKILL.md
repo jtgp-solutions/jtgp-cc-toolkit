@@ -19,9 +19,22 @@ If `gh_user` is set in config and `pr_tool` is `gh`, run before any `gh` command
 gh auth switch --user {gh_user}
 ```
 
+## Executable definition of done
+
+Run the configured checks fresh in the issue worktree before dispatching the gate:
+
+```bash
+jtgp run start --issue {ISSUE-ID} --phase verify
+jtgp checks --issue {ISSUE-ID} --phase verify --workdir {worktree}
+```
+
+Same Bash rules as in `execute`: `timeout: 600000`, or `run_in_background: true` for suites longer than ~9 minutes. Close the run with `jtgp run end --issue {ISSUE-ID} --status {verdict}` after the gate, so verification spend counts against `max_cost_usd`.
+
+A non-zero exit is an automatic **FAIL** (it cannot be WAIVED without the user naming the failing check). Hand the JSON output to `quality-gate` as evidence. Missing `checks` in config: redirect to `/jtgp:setup --update`.
+
 ## Evidence requirement
 
-For every p0 and p1 acceptance item, require fresh runtime evidence:
+Beyond the checks, for every p0 and p1 acceptance item, require fresh runtime evidence:
 - Tests actually run with output captured.
 - The relevant code path exercised — a real request/response, log line, or command output.
 - If the issue was a bug fix, the original reproduction no longer reproduces.
@@ -44,7 +57,7 @@ If `kb_sync_on_close` is true and a KB provider is configured:
 
 ## Output
 
-Write `{specs_root}/{ISSUE-ID}/VERIFICATION.md`.
+Write `{specs_root}/{ISSUE-ID}/VERIFICATION.md`, including the checks result and the output of `jtgp run summary --issue {ISSUE-ID}` (attempts, tokens, estimated cost).
 Update CONTEXT.md status: `verified` on PASS/CONCERNS/WAIVED, back to `in-progress` on FAIL.
 
 On PASS/CONCERNS/WAIVED:

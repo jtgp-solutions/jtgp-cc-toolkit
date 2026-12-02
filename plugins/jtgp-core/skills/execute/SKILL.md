@@ -18,10 +18,34 @@ Test framework: `test_framework`.
 Build tool: `build_tool`.
 Branch pattern: `branch_pattern`.
 Commit convention: `commit_convention`.
+Definition of done: `checks` (ordered commands), `fixes` (run before checks, failures ignored), `max_attempts` (default 3), `max_cost_usd` (0 = no cap).
+
+If `checks` is empty, stop and redirect to `/jtgp:setup --update`: execution without an executable definition of done is not allowed.
 
 ## Worktree setup
 
 Create a worktree named for the issue under `{worktrees_root}/{ISSUE-ID}/` using the branch pattern from config. Never implement from a branch belonging to another issue.
+
+## Run log and budget
+
+The `jtgp` command ships in the plugin's `bin/` and is on the Bash PATH (fallback: `${CLAUDE_PLUGIN_ROOT}/bin/jtgp`).
+
+```bash
+jtgp run start --issue {ISSUE-ID} --phase execute
+```
+
+Exit code 3 means the issue already spent `max_cost_usd`: stop, set CONTEXT.md status to `blocked-budget`, report the spend and ask the user to raise the cap or waive it.
+Every event goes to `{specs_root}/{ISSUE-ID}/runs.jsonl` (checks, attempts, tokens, estimated cost). It is the issue's history and the raw material for future evals.
+
+## Repository map
+
+Before the first phase, build the map once and hand it to every agent instead of letting them explore with `ls`, `find` and `grep`:
+
+```bash
+jtgp index --repo {worktree}
+```
+
+It prints the `map` path (for a worktree, under the main repo's `.jtgp/maps/`, never inside the worktree, so it cannot leak into a commit). Pass that file to `developer`, `tester` and `critic` as part of their context. The update is incremental (blob hash, working-tree hash for modified files), so re-running after a phase is cheap.
 
 ## Implementation rules
 
@@ -31,7 +55,28 @@ Create a worktree named for the issue under `{worktrees_root}/{ISSUE-ID}/` using
 - Use TodoWrite to track each phase.
 - Delegate implementation to `developer` agent. Delegate tests to `tester` agent. Run both in parallel when the signature is stable.
 - Model selection follows `reference/model-matrix.md`. Agents run on their frontmatter default; override `developer` to `fable` at effort `xhigh` only for a full autonomous run on a large or high-blast-radius issue.
-- After each phase, update CONTEXT.md.
+- After each phase, run the checks loop below, then update CONTEXT.md.
+
+## Checks loop (executable definition of done)
+
+After each phase, from the main session:
+
+```bash
+jtgp checks --issue {ISSUE-ID} --phase {N} --workdir {worktree}
+```
+
+Run it with the Bash tool's `timeout` set to `600000`. If the suite can take longer than ~9 minutes (full Maven/Gradle builds, integration tests), run it with `run_in_background: true` and wait for the completion notification instead; the JSON is in the task output and in `runs.jsonl`. Never let the Bash tool kill it: a killed run leaves no exit code to decide on.
+
+The attempt number is derived from `runs.jsonl` (transient failures do not count; a pass resets it). The JSON carries `attempt`, `max_attempts`, `kind` and `exhausted`.
+
+- Exit 0: the phase is done. Commit it on the issue branch (one verified commit per phase).
+- Exit 1 with `kind: "transient"` (network, registry, rate limit, lock file): wait about a minute and run the checks again without involving the developer (it does not consume an attempt). Two transient failures in a row on the same check: treat it as `real`.
+- Exit 1 with `kind: "timeout"`: the check hung (`check_timeout_minutes`). Treat as `real`, but tell the developer it timed out, since a hang usually means a deadlock or a waiting prompt, not a wrong assertion.
+- Exit 1 with `kind: "real"`: send the `developer` that wrote the phase **only** the JSON `errors` field and the `failed_check`, by continuing the same agent (SendMessage), never a fresh one and never the whole log. Then run the checks again.
+- `exhausted: true` (the phase used `max_attempts` real attempts): stop. Leave the changes uncommitted in the worktree, set CONTEXT.md status to `blocked-checks` with the last compressed errors, and report. Do not move to the next phase.
+- After each attempt, `jtgp run cost --issue {ISSUE-ID}`. Exit 3 = cap reached: stop the same way with status `blocked-budget`.
+
+"Tests pass on my machine" from an agent is not a passed check. Only the command's exit code counts.
 
 ## Self-review before declaring done
 
@@ -50,7 +95,13 @@ The commit message must not mention Claude, AI, or any AI tool.
 
 ## Stop at PR boundary
 
-Do not open the PR. Set CONTEXT.md status to `awaiting-verification`.
+Do not open the PR. Close the run log and set CONTEXT.md status to `awaiting-verification`:
+
+```bash
+jtgp run end --issue {ISSUE-ID} --status done
+```
+
+On any stop (`blocked-checks`, `blocked-budget`, ambiguity), close it with that status instead.
 
 Before any `gh` command (push, pr create, pr view), if `gh_user` is set in config:
 ```bash
@@ -58,5 +109,5 @@ gh auth switch --user {gh_user}
 ```
 This ensures the correct GitHub account is active for this engagement, regardless of what other sessions may have switched to.
 
-Report phases completed, files changed, test results.
+Report phases completed, files changed, test results, and the output of `jtgp run summary --issue {ISSUE-ID}` (check attempts per phase, tokens, estimated cost against the cap).
 Direct the user to `/jtgp:verify {ISSUE-ID}`.
