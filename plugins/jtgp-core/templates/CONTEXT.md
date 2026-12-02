@@ -6,9 +6,11 @@
 spec: {specs_root}/{ISSUE-ID}/SPEC.md
 plan: {specs_root}/{ISSUE-ID}/PLAN.md
 verification: {specs_root}/{ISSUE-ID}/VERIFICATION.md
+run_log: {specs_root}/{ISSUE-ID}/runs.jsonl
 qa_artifacts: {tasks_root}/{ISSUE-ID}/
 
 ## Current state
+<!-- status: spec-approved | plan-draft | plan-approved | in-progress | blocked-checks | blocked-budget | awaiting-verification | verified -->
 status:
 phase:
 branch:

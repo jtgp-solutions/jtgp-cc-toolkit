@@ -6,6 +6,8 @@ Never downgrade a model to save cost before measuring the same model at lower ef
 
 ## Current tiers
 
+Prices below also live in `reference/pricing.json`, which `jtgp run` uses to estimate each issue's spend. Change both together.
+
 | Model | In/Out $/1M | Context | Role in this plugin |
 |---|---|---|---|
 | `fable` (Fable 5) | 10 / 50 | 1M | Escalation only — long-horizon autonomous runs, reincident bugs |

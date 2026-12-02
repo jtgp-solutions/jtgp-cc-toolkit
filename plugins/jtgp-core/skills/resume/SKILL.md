@@ -25,13 +25,19 @@ If found in multiple locations, load both and reconcile — the most recently up
 2. `SPEC.md` — what was built and why, decisions, rationale
 3. `PLAN.md` — phases, files, edge cases
 4. `VERIFICATION.md` — what was proven to work (if exists)
-5. If `tasks_root` is set: any evidence or context files there for this issue
+5. `runs.jsonl` — run `jtgp run summary --issue {ISSUE-ID}`: check attempts, last failed check, spend against the cap
+6. If `tasks_root` is set: any evidence or context files there for this issue
 
 ## Re-establish the working environment
 
 - Locate or recreate the worktree and branch.
 - Verify PR status via the configured PR tool if a PR URL exists.
 - Reconcile reality with the files: if branch state differs from CONTEXT.md, report the discrepancy.
+
+## Blocked issues
+
+- `blocked-checks`: show the last failed check and its compressed errors from `runs.jsonl`; the uncommitted attempt is still in the worktree. Next action is fixing that cause (or the plan), not re-running execute blindly.
+- `blocked-budget`: show the spend; the user decides to raise `max_cost_usd`, narrow the scope or stop.
 
 ## For a returning bug
 

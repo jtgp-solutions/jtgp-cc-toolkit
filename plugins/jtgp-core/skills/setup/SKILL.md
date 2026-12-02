@@ -216,13 +216,58 @@ Suggest: `conventional`
 
 ---
 
+### 23. Checks (executable definition of done)
+> **What it is:** The ordered commands that decide whether a phase is done. `/jtgp:execute` runs them after every phase and `/jtgp:verify` runs them again before the gate. They stop at the first failure; only the compressed errors go back to the agent.
+> **Why it matters:** an agent saying "tests pass" is not evidence. The exit code is.
+> **How to propose:** look at the repository before asking and offer a list detected from what is there, for the user to edit:
+> - `pom.xml` → `mvn -q -B verify` (or `./mvnw -q -B verify` when `mvnw` exists)
+> - `build.gradle(.kts)` → `./gradlew check`
+> - `package.json` → one command per existing script among `lint`, `typecheck`, `test`, `build`, using the package manager from the lockfile (`pnpm-lock.yaml`, `yarn.lock`, `bun.lockb`, else `npm run`)
+> - `pyproject.toml` / `requirements.txt` → `pytest -q` (plus `ruff check .` when configured)
+> - `go.mod` → `go build ./...`, `go vet ./...`, `go test ./...`
+> - `Cargo.toml` → `cargo build`, `cargo clippy -- -D warnings`, `cargo test`
+> Order them fastest-first so cheap failures come back sooner. Commands run in Git Bash on Windows and `sh` elsewhere.
+
+Ask: "Which commands define done for this engagement? (proposed list above, edit or confirm)"
+
+---
+
+### 24. Fixes (optional)
+> **What it is:** Formatters run before the checks on every attempt; their failures are ignored. Avoids spending an attempt on formatting.
+> **Suggestion:** `mvn -q spotless:apply`, `npx prettier --write .`, `cargo fmt`, `ruff format .` — only if the project already uses it. Leave blank otherwise.
+
+Ask: "Any formatter to run before the checks? (leave blank if none)"
+
+---
+
+### 25. Max attempts per phase
+> **What it is:** How many times the developer may retry a phase whose checks fail before execution stops with `blocked-checks`.
+> **Suggestion:** `3`
+
+Ask: "How many attempts per phase before stopping?"
+Default: `3`
+
+---
+
+### 26. Cost cap per issue
+> **What it is:** Estimated spend (USD, from the session transcripts and `reference/pricing.json`) after which execution of an issue stops with `blocked-budget`. `0` means no cap. Estimates, not billing.
+> **Suggestion:** `5` for routine issues; `0` while calibrating.
+
+Ask: "What is the cost cap per issue in USD? (0 for none)"
+Default: `0`
+
+---
+
 ## After collecting all answers
 
 1. Create `.jtgp/` directory if it does not exist.
 2. Write `.jtgp/config.json` with all collected values.
 3. Add `.jtgp/` to `.gitignore` — append if the file exists, create if it does not.
-4. Display a summary table of what was configured.
-5. Tell the user: "Setup complete. Run `/jtgp:spec {ISSUE-ID}` to start your first issue."
+4. Run `jtgp index` (plugin `bin/`, on the Bash PATH) to build the first repository map in `.jtgp/index.md`.
+5. Run `jtgp checks` once and show the result, so a broken check command is caught now and not in the middle of an execution.
+6. Write the `autopilot` block from `templates/config.json` as is (queue, plan and merge off) and `board_prefix` from the first issue prefix without its dash. Tell the user these keep spec and plan approval human; they change them only on purpose (see `/jtgp:autopilot`).
+7. Display a summary table of what was configured.
+8. Tell the user: "Setup complete. Run `/jtgp:spec {ISSUE-ID}` to start your first issue."
 
 If the user skips an optional field (tasks_root, kb details, kb_local_patterns), leave it as an empty string or empty array — do not invent values.
 
