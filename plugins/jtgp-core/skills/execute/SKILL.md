@@ -9,6 +9,7 @@ description: Autonomously implement an approved, hardened plan. Plan-to-bypass h
 
 Read `.jtgp/config.json`. Read PLAN.md and CONTEXT.md.
 CONTEXT.md status must be `plan-approved`. If not, redirect to `/jtgp:critique {ISSUE-ID}`.
+Exception, a resume: when the prompt says "This is a resume" (status `verified`, `blocked-checks` or `blocked-budget`) and carries messages from the card owner, continue on the same branch and worktree, apply the messages, and run from the phase they touch. `in-progress` also continues where it stopped.
 
 Language for code: `lang_code`.
 Language for terminal: `lang_terminal`.

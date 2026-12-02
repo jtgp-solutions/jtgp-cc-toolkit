@@ -10,7 +10,7 @@ run_log: {specs_root}/{ISSUE-ID}/runs.jsonl
 qa_artifacts: {tasks_root}/{ISSUE-ID}/
 
 ## Current state
-<!-- status: spec-draft | plan-draft | plan-approved | in-progress | blocked-checks | blocked-budget | awaiting-verification | verified -->
+<!-- status: spec-approved | plan-draft | plan-approved | in-progress | blocked-checks | blocked-budget | awaiting-verification | verified -->
 status:
 phase:
 branch:

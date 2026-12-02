@@ -218,6 +218,22 @@ def shell_command(command):
 
 
 CREATE_SUSPENDED = 0x00000004
+JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+
+if os.name == "nt":
+    import ctypes as _ctypes
+
+    class _BasicLimits(_ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", _ctypes.c_int64), ("PerJobUserTimeLimit", _ctypes.c_int64),
+                    ("LimitFlags", _ctypes.c_uint32), ("MinimumWorkingSetSize", _ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", _ctypes.c_size_t), ("ActiveProcessLimit", _ctypes.c_uint32),
+                    ("Affinity", _ctypes.c_size_t), ("PriorityClass", _ctypes.c_uint32), ("SchedulingClass", _ctypes.c_uint32)]
+
+    class JobLimits(_ctypes.Structure):
+        _fields_ = [("basic", _BasicLimits), ("io", _ctypes.c_uint64 * 6), ("ProcessMemoryLimit", _ctypes.c_size_t),
+                    ("JobMemoryLimit", _ctypes.c_size_t), ("PeakProcessMemoryUsed", _ctypes.c_size_t),
+                    ("PeakJobMemoryUsed", _ctypes.c_size_t)]
 
 
 class WindowsJob:
@@ -230,18 +246,36 @@ class WindowsJob:
         self.kernel32.TerminateJobObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]
         self.kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
         self.ntdll.NtResumeProcess.argtypes = [ctypes.c_void_p]
+        self.kernel32.SetInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+        self.process = None
+        self.assigned = False
         self.handle = self.kernel32.CreateJobObjectW(None, None)
+        if not self.handle:
+            raise OSError(ctypes.get_last_error(), "CreateJobObjectW failed")
+        limits = JobLimits()
+        limits.basic.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not self.kernel32.SetInformationJobObject(self.handle, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                                                     ctypes.byref(limits), ctypes.sizeof(limits)):
+            error = ctypes.get_last_error()
+            self.close()
+            raise OSError(error, "SetInformationJobObject failed")
 
     def adopt(self, process):
+        self.process = process
         process_handle = int(process._handle)
-        self.kernel32.AssignProcessToJobObject(self.handle, process_handle)
+        self.assigned = bool(self.kernel32.AssignProcessToJobObject(self.handle, process_handle))
         self.ntdll.NtResumeProcess(process_handle)
 
     def kill(self):
-        self.kernel32.TerminateJobObject(self.handle, 124)
+        if self.handle and self.assigned and self.kernel32.TerminateJobObject(self.handle, 124):
+            return
+        if self.process is not None:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.process.pid)], capture_output=True)
 
     def close(self):
-        self.kernel32.CloseHandle(self.handle)
+        if self.handle:
+            self.kernel32.CloseHandle(self.handle)
+            self.handle = None
 
 
 def kill_tree(process, job):
@@ -304,7 +338,17 @@ def compress_errors(output):
 
 
 def issue_dir(root, config, issue):
-    return root / (config.get("specs_root") or "specs") / issue
+    specs = root / (config.get("specs_root") or "specs")
+    exact = specs / issue
+    if (exact / "CONTEXT.md").exists() or not specs.is_dir():
+        return exact
+    suffixed = sorted(path for path in specs.glob(f"{issue}-*") if path.is_dir())
+    with_context = [path for path in suffixed if (path / "CONTEXT.md").exists()]
+    if with_context:
+        return with_context[0]
+    if suffixed and not exact.exists():
+        return suffixed[0]
+    return exact
 
 
 def append_event(root, config, issue, event):
@@ -435,7 +479,6 @@ def snapshot_offsets(transcript):
 
 
 def usage_since(offsets, transcript, pricing):
-    totals = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "cost_usd": 0.0, "by_model": {}}
     latest = {}
     for path in transcript_files(transcript):
         start = offsets.get(str(path), 0)
@@ -457,23 +500,30 @@ def usage_since(offsets, transcript, pricing):
             kept = latest.get(message_id)
             if kept is None or usage.get("output_tokens", 0) >= kept[1].get("output_tokens", 0):
                 latest[message_id] = (message.get("model") or "unknown", usage)
-    for model, usage in latest.values():
-        rate = price_for(model, pricing)
-        creation = usage.get("cache_creation") or {}
-        write_1h = creation.get("ephemeral_1h_input_tokens", 0)
-        write_5m = creation.get("ephemeral_5m_input_tokens", usage.get("cache_creation_input_tokens", 0) - write_1h)
-        tokens_in = usage.get("input_tokens", 0)
-        tokens_out = usage.get("output_tokens", 0)
-        cache_read = usage.get("cache_read_input_tokens", 0)
-        cost = (tokens_in * rate["input"]
-                + tokens_out * rate["output"]
-                + cache_read * rate["input"] * pricing["cache_read_multiplier"]
-                + write_5m * rate["input"] * pricing["cache_write_5m_multiplier"]
-                + write_1h * rate["input"] * pricing["cache_write_1h_multiplier"]) / 1_000_000
-        totals["input"] += tokens_in
-        totals["output"] += tokens_out
-        totals["cache_read"] += cache_read
-        totals["cache_write"] += write_5m + write_1h
+    return usage_totals(latest.values(), pricing)
+
+
+def cost_of(model, usage, pricing):
+    rate = price_for(model, pricing)
+    creation = usage.get("cache_creation") or {}
+    write_1h = creation.get("ephemeral_1h_input_tokens", 0)
+    write_5m = creation.get("ephemeral_5m_input_tokens", usage.get("cache_creation_input_tokens", 0) - write_1h)
+    cost = (usage.get("input_tokens", 0) * rate["input"]
+            + usage.get("output_tokens", 0) * rate["output"]
+            + usage.get("cache_read_input_tokens", 0) * rate["input"] * pricing["cache_read_multiplier"]
+            + write_5m * rate["input"] * pricing["cache_write_5m_multiplier"]
+            + write_1h * rate["input"] * pricing["cache_write_1h_multiplier"]) / 1_000_000
+    return cost, write_5m + write_1h
+
+
+def usage_totals(messages, pricing):
+    totals = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "cost_usd": 0.0, "by_model": {}}
+    for model, usage in messages:
+        cost, cache_write = cost_of(model, usage, pricing)
+        totals["input"] += usage.get("input_tokens", 0)
+        totals["output"] += usage.get("output_tokens", 0)
+        totals["cache_read"] += usage.get("cache_read_input_tokens", 0)
+        totals["cache_write"] += cache_write
         totals["cost_usd"] += cost
         per_model = totals["by_model"].setdefault(model, {"messages": 0, "cost_usd": 0.0})
         per_model["messages"] += 1
@@ -486,6 +536,14 @@ def usage_since(offsets, transcript, pricing):
 
 def current_transcript(root):
     sessions = root / ".jtgp" / "sessions"
+    own_id = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if own_id:
+        own = sessions / f"{re.sub(r'[^0-9A-Za-z_-]', '_', own_id)}.json"
+        if own.is_file():
+            with own.open(encoding="utf-8") as handle:
+                transcript = native_path(json.load(handle).get("transcript_path") or "")
+            if transcript and Path(transcript).is_file():
+                return transcript
     candidates = []
     for pointer in sessions.glob("*.json") if sessions.is_dir() else []:
         try:
@@ -507,8 +565,15 @@ def open_run(events):
     return None
 
 
+def headless():
+    return os.environ.get("JTGP_HEADLESS") == "1"
+
+
 def issue_spend(events):
-    return round(sum(event.get("usage", {}).get("cost_usd", 0.0) for event in events if event.get("event") == "run_end"), 4)
+    interactive = sum((event.get("usage") or {}).get("cost_usd", 0.0) for event in events
+                      if event.get("event") == "run_end" and not event.get("headless"))
+    headless = sum(event.get("cost_usd", 0.0) for event in events if event.get("event") == "stage")
+    return round(interactive + headless, 4)
 
 
 def short(text, limit=80):
@@ -525,7 +590,8 @@ def cmd_run(args):
         stale = open_run(events)
         if stale:
             stale_usage = usage_since(stale.get("offsets", {}), stale["transcript"], load_pricing()) if stale.get("transcript") else {}
-            append_event(root, config, args.issue, {"event": "run_end", "phase": stale.get("phase"), "status": "abandoned", "usage": stale_usage})
+            append_event(root, config, args.issue, {"event": "run_end", "phase": stale.get("phase"), "status": "abandoned", "usage": stale_usage,
+                                                    "headless": headless()})
             events = read_events(root, config, args.issue)
         transcript = current_transcript(root)
         event = append_event(root, config, args.issue, {
@@ -533,6 +599,7 @@ def cmd_run(args):
             "phase": args.phase,
             "transcript": transcript,
             "offsets": snapshot_offsets(transcript) if transcript else {},
+            "headless": headless(),
         })
         spent = issue_spend(events)
         print(json.dumps({"run_start": event["ts"], "issue_spent_usd": spent, "max_cost_usd": cap,
@@ -548,7 +615,7 @@ def cmd_run(args):
         over = bool(cap) and spent >= cap
         if args.action == "end":
             append_event(root, config, args.issue, {"event": "run_end", "phase": run.get("phase"),
-                                                    "status": args.status or "done", "usage": usage})
+                                                    "status": args.status or "done", "usage": usage, "headless": headless()})
         print(json.dumps({"run_usage": usage, "issue_spent_usd": spent, "max_cost_usd": cap, "over_budget": over}, indent=1))
         return EXIT_BUDGET if over and args.action == "cost" else 0
     rows = []
@@ -556,6 +623,8 @@ def cmd_run(args):
         if event.get("event") == "checks":
             rows.append(f"checks  phase={event.get('phase')} attempt={event.get('attempt')} passed={event.get('passed')} kind={event.get('kind', '-')}"
                         + (f" failed={short(event.get('failed_check'))}" if not event.get("passed") else ""))
+        elif event.get("event") == "stage":
+            rows.append(f"stage   {event.get('stage')} {event.get('outcome')} {event.get('seconds')}s cost=${event.get('cost_usd', 0)}")
         elif event.get("event") == "run_end":
             usage = event.get("usage") or {}
             rows.append(f"run     phase={event.get('phase')} status={event.get('status')} "
@@ -578,6 +647,154 @@ def cmd_session(args):
     with (target / f"{safe_id}.json").open("w", encoding="utf-8") as handle:
         json.dump({"session_id": payload.get("session_id"), "transcript_path": payload["transcript_path"],
                    "updated_at": int(time.time())}, handle)
+    return 0
+
+
+def workspace(args):
+    root = find_root(args.cwd)
+    if not (root / ".jtgp" / "config.json").exists():
+        raise RuntimeError("no .jtgp/config.json here or above: run /jtgp:setup first")
+    return root, read_config(root)
+
+
+def cmd_board(args):
+    import board
+    import worker
+    root, config = workspace(args)
+    print(board.render(root, config))
+    reason = worker.held_back(root, worker.defaults(config))
+    state = worker.read_state(root)
+    alive = worker.worker_alive(root)
+    status = f"running (pid {state['pid']})" if alive else "stopped"
+    print(f"\nworker: {status}" + (f" | held back: {reason}" if reason else ""))
+    return 0
+
+
+def cmd_card(args):
+    import board
+    root, config = workspace(args)
+    if args.action == "add":
+        card = board.create(root, config, args.title, args.details, args.priority, args.issue, args.parent, args.epic,
+                            "ready" if args.ready else None)
+        print(f"{board.card_key(config, card)} created in {card['column']}")
+    elif args.action == "move":
+        card = board.move(root, args.number, args.column)
+        print(f"{board.card_key(config, card)} -> {card['column']}")
+    elif args.action == "note":
+        card, route = board.note(root, args.number, args.text)
+        print(f"{board.card_key(config, card)}: {route}; now in {card['column']}")
+    elif args.action == "show":
+        print(board.describe(root, config, args.number))
+    else:
+        print(board.tail_log(root, args.number))
+    return 0
+
+
+def cmd_worker(args):
+    import board
+    import worker
+    root, config = workspace(args)
+    knobs = worker.defaults(config)
+    if args.action == "pause":
+        worker.write_state(root, paused=True)
+        print("paused: running cards finish, nothing new starts")
+        return 0
+    if args.action == "resume":
+        worker.write_state(root, paused=False, paused_until=0, backoff_step=0)
+        print("resumed")
+        return 0
+    if args.action == "status":
+        state = worker.read_state(root)
+        print(json.dumps({
+            "pid": state.get("pid"),
+            "alive": worker.worker_alive(root),
+            "running": state.get("running"),
+            "held_back": worker.held_back(root, knobs),
+            "spent_24h_usd": worker.spent_last_24h(root),
+            "budget_24h_usd": knobs["budget_24h_usd"],
+            "autopilot": {key: knobs[key] for key in ("queue", "plan", "land", "max_parallel")},
+        }, indent=1))
+        return 0
+    if args.action == "step":
+        if not args.number:
+            raise RuntimeError("worker step needs a card number")
+        card = worker.step(root, config, args.number, knobs)
+        print(f"{board.card_key(config, card)} {card['history'][-1]['text']}")
+        return 0 if card["column"] != "failed" else 1
+    worker.serve(root, config, once=args.once, log=lambda text: print(time.strftime("%H:%M:%S"), text, flush=True))
+    return 0
+
+
+def cmd_eval(args):
+    import evals
+    toplevel = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=args.cwd, capture_output=True, text=True)
+    root = Path(toplevel.stdout.strip()) if toplevel.returncode == 0 else Path(args.cwd).resolve()
+    if args.compare:
+        report, regressions = evals.compare(*args.compare)
+        print(report)
+        return 1 if regressions else 0
+    suite = args.suite or str(root / "evals" / "suite.json")
+    output, results = evals.run_suite(root, suite, args.case, args.plugin_dir, args.keep,
+                                      log=lambda text: print(time.strftime("%H:%M:%S"), text, flush=True))
+    print(f"results: {output}")
+    return 0 if all(result["passed"] for result in results) else EXIT_CHECKS_FAILED
+
+
+def cmd_digest(args):
+    import digest
+    root, config = workspace(args)
+    hours = digest.parse_window(args.since)
+    if args.install:
+        print(digest.install(root, args.install, hours))
+        return 0
+    target, content = digest.write(root, config, hours, args.out)
+    print(content if args.print else f"digest: {target}")
+    return 0
+
+
+EXECUTION_STATUSES = {"plan-approved", "in-progress", "awaiting-verification", "blocked-checks"}
+
+
+def issue_from_branch(config, branch):
+    prefixes = [prefix.rstrip("-") for prefix in config.get("issue_prefixes") or []]
+    prefixes += [config.get("board_prefix") or "", "CARD", "EVAL"]
+    for prefix in (p for p in prefixes if p):
+        match = re.search(rf"(?i)(?:^|[/_-])({re.escape(prefix)})-(\d+)(?=$|[/_-])", branch)
+        if match:
+            return f"{prefix}-{match.group(2)}"
+    return None
+
+
+def cmd_gate(args):
+    import worker
+    root, config = workspace(args)
+    issue = args.issue
+    if not issue:
+        branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=args.cwd, capture_output=True, text=True).stdout.strip()
+        issue = issue_from_branch(config, branch)
+        if not issue:
+            print(f"gate: branch '{branch}' names no known issue; this card did not come through the pipeline")
+            return EXIT_CHECKS_FAILED
+    status = worker.context_status(root, config, issue)
+    if status not in EXECUTION_STATUSES:
+        print(f"gate: {issue} is '{status or 'no spec'}'; execution needs spec and plan approved first (plan-approved)")
+        return EXIT_CHECKS_FAILED
+    print(f"gate: {issue} is {status}")
+    return 0
+
+
+def cmd_harn(args):
+    import harnbridge
+    if args.action == "serve":
+        return harnbridge.serve(args.web)
+    root, config = workspace(args)
+    if args.action == "sync":
+        project, sent, pulled = harnbridge.sync(root, config, args.url, args.register,
+                                                log=lambda text: print(time.strftime("%H:%M:%S"), text, flush=True))
+        print(f"harn project {project.get('name')}: {sent} sent, {pulled} updated")
+        return 0
+    target = harnbridge.init(root, config, args.repo or root, args.force, args.plugin_dir)
+    print(f"wrote {target} (excluded from git). Open the board with `jtgp harn serve` and add this repo there.")
     return 0
 
 
@@ -607,6 +824,63 @@ def parser():
 
     session = commands.add_parser("session")
     session.set_defaults(handler=cmd_session)
+
+    board_cmd = commands.add_parser("board")
+    board_cmd.set_defaults(handler=cmd_board)
+
+    card = commands.add_parser("card")
+    card_actions = card.add_subparsers(dest="action", required=True)
+    add = card_actions.add_parser("add")
+    add.add_argument("title")
+    add.add_argument("--details", default="")
+    add.add_argument("--priority", default="P2")
+    add.add_argument("--issue")
+    add.add_argument("--parent", type=int)
+    add.add_argument("--epic", action="store_true")
+    add.add_argument("--ready", action="store_true")
+    for name in ("move", "note", "show", "log"):
+        sub = card_actions.add_parser(name)
+        sub.add_argument("number", type=int)
+        if name == "move":
+            sub.add_argument("column")
+        if name == "note":
+            sub.add_argument("text")
+    card.set_defaults(handler=cmd_card)
+
+    work = commands.add_parser("worker")
+    work.add_argument("action", choices=["start", "step", "pause", "resume", "status"])
+    work.add_argument("number", type=int, nargs="?")
+    work.add_argument("--once", action="store_true")
+    work.set_defaults(handler=cmd_worker)
+
+    evaluation = commands.add_parser("eval")
+    evaluation.add_argument("--suite")
+    evaluation.add_argument("--case", action="append")
+    evaluation.add_argument("--plugin-dir")
+    evaluation.add_argument("--keep", action="store_true")
+    evaluation.add_argument("--compare", nargs=2, metavar=("BASELINE", "CANDIDATE"))
+    evaluation.set_defaults(handler=cmd_eval)
+
+    digest_cmd = commands.add_parser("digest")
+    digest_cmd.add_argument("--since", default="12h")
+    digest_cmd.add_argument("--out")
+    digest_cmd.add_argument("--install", metavar="HH:MM")
+    digest_cmd.add_argument("--print", action="store_true")
+    digest_cmd.set_defaults(handler=cmd_digest)
+
+    gate = commands.add_parser("gate")
+    gate.add_argument("--issue")
+    gate.set_defaults(handler=cmd_gate)
+
+    harn = commands.add_parser("harn")
+    harn.add_argument("action", choices=["init", "serve", "sync"])
+    harn.add_argument("--url", default=os.environ.get("HARN_URL", "http://127.0.0.1:7778"))
+    harn.add_argument("--register", action="store_true")
+    harn.add_argument("--repo")
+    harn.add_argument("--force", action="store_true")
+    harn.add_argument("--plugin-dir")
+    harn.add_argument("--web")
+    harn.set_defaults(handler=cmd_harn)
     return main
 
 

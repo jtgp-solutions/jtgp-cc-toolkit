@@ -121,6 +121,8 @@ Only after user confirms:
 └── qa/              ← for evidence, curls, screenshots
 ```
 
+Set `status: spec-approved` in CONTEXT.md (from `templates/CONTEXT.md`). Later skills and the `jtgp worker` find the folder by `{ISSUE-ID}` or `{ISSUE-ID}-*`.
+
 ## After writing
 
 For **implement / bug**: summarize in 3–4 lines, direct to `/jtgp:plan {ISSUE-ID}`.

@@ -1,0 +1,34 @@
+{
+  "config": {
+    "checks": ["node --test"],
+    "max_attempts": 3,
+    "max_cost_usd": 4,
+    "lang_code": "english",
+    "lang_docs": "portuguese-br",
+    "lang_terminal": "portuguese-br",
+    "lang_commit_messages": "english",
+    "code_no_comments": true,
+    "code_style": "node-esm",
+    "test_framework": "node:test",
+    "build_tool": "npm",
+    "commit_convention": "conventional",
+    "branch_pattern": "feat/{ISSUE-ID}-{description}",
+    "pr_tool": "manual",
+    "kb_provider": "none",
+    "autopilot": { "stage_timeout_minutes": 25, "idle_minutes": 8 }
+  },
+  "cases": [
+    {
+      "name": "frete-limite-inclusivo",
+      "fixture": "fixtures/pedidos",
+      "title": "Frete grátis a partir de 200, inclusive",
+      "task": "Bug: um pedido com subtotal exatamente 200 está pagando frete. A regra do negócio é frete grátis para subtotal maior ou igual a 200. Corrija e cubra o limite com teste."
+    },
+    {
+      "name": "cupom-percentual",
+      "fixture": "fixtures/pedidos",
+      "title": "Cupom de desconto percentual",
+      "task": "Adicionar suporte a cupom percentual no total do pedido: total(itens, cupom) onde cupom é opcional, no formato { percentual: 10 }. O desconto incide sobre o subtotal, antes do frete, e o frete é calculado sobre o subtotal já com desconto. Percentual fora de 0 a 100 lança erro. Cobrir com testes."
+    }
+  ]
+}

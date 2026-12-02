@@ -66,6 +66,30 @@ Ideas taken from open source agent orchestrators (harnaissance), adapted to an i
 
 `jtgp` ships in the plugin's `bin/` (on the Bash tool PATH while the plugin is enabled) and needs Python 3. A `SessionStart`/`UserPromptSubmit` hook writes each session's transcript path to `.jtgp/sessions/<session_id>.json`; `jtgp run` prices the session whose transcript was written most recently (the one calling it). Checks run in Git Bash on Windows (required) and `sh` elsewhere; a timed-out check has its whole process tree killed (a Job Object on Windows, a process group elsewhere; on Windows a process the check itself sends to the background with `&` can outlive it).
 
+## Two ways to run the pipeline
+
+Same contract in both: checks, cost caps and conventions come from `.jtgp/config.json`, and the same skills and agents do the work.
+
+| | Mode 1 — conducted (default) | Mode 2 — app (harnaissance) |
+|---|---|---|
+| Who drives | You or the dev, stage by stage | The harn worker, from Ready |
+| Where | Claude Code session (`/jtgp:*`) or terminal (`jtgp worker step N`, `jtgp board`) | Web board at `http://127.0.0.1:7778` |
+| Stages | spec → plan → critique → execute → verify | execute only, on cards already `plan-approved` |
+| Use for | Client engagements, real data, anything with a human gate | JTGP and personal projects; client cards only after approval |
+| Merge | Never automatic | Never automatic (`land = review`, or a draft PR) |
+
+```
+jtgp card add "Title" --details "..." --ready     # board in the terminal (/jtgp:board)
+jtgp worker step N | worker start [--once]        # headless stages (/jtgp:autopilot)
+jtgp harn init | harn serve | harn sync           # hand approved cards to harnaissance
+jtgp eval [--plugin-dir ...] | eval --compare A B # measure the pipeline (/jtgp:eval)
+jtgp digest --print | digest --install 07:30      # morning digest (/jtgp:digest)
+```
+
+Headless agents start with `--strict-mcp-config` (zero MCP servers), so an overnight agent never reaches databases, trackers or chat tools. The worker drops the variables of the session that started it; harn keeps only the `CLAUDE_*` listed in `keep_env`. One executor per repository: never `jtgp worker` and `harn serve` on the same repo at once. harnaissance runs from upstream, pinned to a build; bump it only after `jtgp eval --compare` shows no regression. See [docs/harnaissance.md](docs/harnaissance.md).
+
+Worker regression (fake agent, no API cost, about 3 min): `python tests/worker_regress.py`. Run it after any change to `board.py`, `worker.py` or `harnbridge.py`.
+
 ## Multi-engagement example
 
 ```
@@ -77,12 +101,13 @@ workspace/new-project/    → /jtgp:setup → any combination
 
 ## Components
 
-- **skills/** — 11 workflow commands namespaced `/jtgp:*`
+- **skills/** — 15 workflow commands namespaced `/jtgp:*` (including `board`, `autopilot`, `eval`, `digest`)
 - **agents/** — planner, critic, developer, tester, investigator, quality-gate (Opus for reasoning, Sonnet for execution, Fable as escalation)
 - **reference/** — `model-matrix.md`: which model each agent runs on, when to escalate, and why effort comes before model; `pricing.json`: prices used for cost estimates
 - **hooks/** — git identity guard (reads from config), no-comments guard (respects config), spec-sync reminder, session pointer for cost tracking
-- **bin/** — `jtgp`: `index`, `checks`, `run start|cost|end|summary`
-- **lib/** — `context.sh` loads config into env vars for hooks; `jtgp.py` implements `bin/jtgp`
+- **bin/** — `jtgp`: `index`, `checks`, `run`, `board`, `card`, `worker`, `eval`, `digest`, `harn`
+- **lib/** — `context.sh` loads config into env vars for hooks; `jtgp.py` (CLI), `board.py`, `worker.py`, `evals.py`, `digest.py`, `harnbridge.py`
+- **evals/** (repo root) — `suite.json` and the `pedidos` fixture used to measure the plugin
 - **templates/** — `SPEC.md`, `CONTEXT.md`, `config.json`
 
 ## Security

@@ -265,8 +265,9 @@ Default: `0`
 3. Add `.jtgp/` to `.gitignore` — append if the file exists, create if it does not.
 4. Run `jtgp index` (plugin `bin/`, on the Bash PATH) to build the first repository map in `.jtgp/index.md`.
 5. Run `jtgp checks` once and show the result, so a broken check command is caught now and not in the middle of an execution.
-6. Display a summary table of what was configured.
-7. Tell the user: "Setup complete. Run `/jtgp:spec {ISSUE-ID}` to start your first issue."
+6. Write the `autopilot` block from `templates/config.json` as is (queue, plan and merge off) and `board_prefix` from the first issue prefix without its dash. Tell the user these keep spec and plan approval human; they change them only on purpose (see `/jtgp:autopilot`).
+7. Display a summary table of what was configured.
+8. Tell the user: "Setup complete. Run `/jtgp:spec {ISSUE-ID}` to start your first issue."
 
 If the user skips an optional field (tasks_root, kb details, kb_local_patterns), leave it as an empty string or empty array — do not invent values.
 

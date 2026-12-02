@@ -42,5 +42,19 @@
   "fixes": [],
   "max_attempts": 3,
   "check_timeout_minutes": 15,
-  "max_cost_usd": 0
+  "max_cost_usd": 0,
+
+  "board_prefix": "",
+  "autopilot": {
+    "queue": false,
+    "plan": false,
+    "land": "review",
+    "max_parallel": 1,
+    "budget_24h_usd": 0,
+    "stage_timeout_minutes": 60,
+    "idle_minutes": 15,
+    "permission_mode": "auto",
+    "strict_mcp": true,
+    "keep_env": ["CLAUDE_CONFIG_DIR"]
+  }
 }

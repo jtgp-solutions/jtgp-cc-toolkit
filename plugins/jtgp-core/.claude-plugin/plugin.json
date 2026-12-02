@@ -1,7 +1,7 @@
 {
   "name": "jtgp-core",
-  "version": "0.4.0",
-  "description": "Spec-anchored development workflow with adversarial planning, autonomous execution, and evidence-based verification. Adapts to any engagement via /jtgp:setup.",
+  "version": "0.5.0",
+  "description": "Spec-anchored development pipeline: adversarial planning, executable checks, cost-capped headless stages, a terminal board, evals and a morning digest; runs conducted from the CLI or hands approved cards to harnaissance.",
   "author": {
     "name": "JTGP Solutions",
     "url": "https://github.com/jtgp-solutions"
