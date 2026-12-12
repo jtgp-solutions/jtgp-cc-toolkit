@@ -39,7 +39,18 @@ Plus:
 /jtgp:review-pr N      → review a colleague's PR (isolated worktree)
 /jtgp:learn            → capture a correction as a permanent rule
 /jtgp:cleanup          → remove orphaned worktrees and stale branches
+/jtgp:prompts          → prompt factory: build, lint, test and save a prompt for any task
 ```
+
+## Prompt factory
+
+`/jtgp:prompts` builds a prompt for any task from 21 layouts (code change, bug, review, bot system prompt, subagent brief, extraction, classification, summary, long-document Q&A, research, copy, rewrite, decision, plan, brainstorm, teaching, judge rubric, SQL, UI, image, video), all on one anatomy taken from the Anthropic, OpenAI and Google guides and the format research (`reference/prompts/discovery.md`). It lints the result, runs it once on a real input and saves it to a versioned library; it also diagnoses and rewrites an existing prompt.
+
+```bash
+jtgp prompt list | show NAME | new NAME --out FILE | lint FILE | save FILE --name N [--local] | library
+```
+
+Regression (no API cost, seconds): `python tests/prompts_regress.py`.
 
 ## What adapts per engagement
 
@@ -101,12 +112,12 @@ workspace/new-project/    → /jtgp:setup → any combination
 
 ## Components
 
-- **skills/** — 15 workflow commands namespaced `/jtgp:*` (including `board`, `autopilot`, `eval`, `digest`)
+- **skills/** — 16 workflow commands namespaced `/jtgp:*` (including `board`, `autopilot`, `eval`, `digest`, `prompts`)
 - **agents/** — planner, critic, developer, tester, investigator, quality-gate (Opus for reasoning, Sonnet for execution, Fable as escalation)
-- **reference/** — `model-matrix.md`: which model each agent runs on, when to escalate, and why effort comes before model; `pricing.json`: prices used for cost estimates
+- **reference/** — `model-matrix.md`: which model each agent runs on, when to escalate, and why effort comes before model; `pricing.json`: prices used for cost estimates; `prompts/`: the prompt factory (discovery, anatomy, 21 layouts)
 - **hooks/** — git identity guard (reads from config), no-comments guard (respects config), spec-sync reminder, session pointer for cost tracking
-- **bin/** — `jtgp`: `index`, `checks`, `run`, `board`, `card`, `worker`, `eval`, `digest`, `harn`
-- **lib/** — `context.sh` loads config into env vars for hooks; `jtgp.py` (CLI), `board.py`, `worker.py`, `evals.py`, `digest.py`, `harnbridge.py`
+- **bin/** — `jtgp`: `index`, `checks`, `run`, `board`, `card`, `worker`, `eval`, `digest`, `prompt`, `harn`
+- **lib/** — `context.sh` loads config into env vars for hooks; `jtgp.py` (CLI), `board.py`, `worker.py`, `evals.py`, `digest.py`, `harnbridge.py`, `prompts.py`
 - **evals/** (repo root) — `suite.json` and the `pedidos` fixture used to measure the plugin
 - **templates/** — `SPEC.md`, `CONTEXT.md`, `config.json`
 

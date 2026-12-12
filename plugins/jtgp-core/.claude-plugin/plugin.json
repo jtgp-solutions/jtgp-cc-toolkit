@@ -1,7 +1,7 @@
 {
   "name": "jtgp-core",
-  "version": "0.5.1",
-  "description": "Spec-anchored development pipeline: adversarial planning, executable checks, cost-capped headless stages, a terminal board, evals and a morning digest; runs conducted from the CLI or hands approved cards to harnaissance.",
+  "version": "0.6.0",
+  "description": "Spec-anchored development pipeline: adversarial planning, executable checks, cost-capped headless stages, a terminal board, evals, a morning digest and a prompt factory; runs conducted from the CLI or hands approved cards to harnaissance.",
   "author": {
     "name": "JTGP Solutions",
     "url": "https://github.com/jtgp-solutions"
@@ -12,7 +12,8 @@
     "spec-driven",
     "autonomous",
     "multi-engagement",
-    "code-review"
+    "code-review",
+    "prompt-engineering"
   ],
   "agents": [
     "./agents/planner.md",
