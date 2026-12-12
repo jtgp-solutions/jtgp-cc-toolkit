@@ -783,6 +783,11 @@ def cmd_gate(args):
     return 0
 
 
+def cmd_prompt(args):
+    import prompts
+    return prompts.main(args)
+
+
 def cmd_harn(args):
     import harnbridge
     if args.action == "serve":
@@ -871,6 +876,20 @@ def parser():
     gate = commands.add_parser("gate")
     gate.add_argument("--issue")
     gate.set_defaults(handler=cmd_gate)
+
+    prompt = commands.add_parser("prompt")
+    prompt.add_argument("action", choices=["list", "show", "new", "lint", "save", "library"])
+    prompt.add_argument("target", nargs="?")
+    prompt.add_argument("--out")
+    prompt.add_argument("--name")
+    prompt.add_argument("--layout")
+    prompt.add_argument("--model")
+    prompt.add_argument("--notes")
+    prompt.add_argument("--vars")
+    prompt.add_argument("--force", action="store_true")
+    prompt.add_argument("--local", action="store_true")
+    prompt.add_argument("--json", action="store_true")
+    prompt.set_defaults(handler=cmd_prompt)
 
     harn = commands.add_parser("harn")
     harn.add_argument("action", choices=["init", "serve", "sync"])
